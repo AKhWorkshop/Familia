@@ -1,0 +1,57 @@
+name = "familia"
+main = "dist/src/index.js"
+compatibility_date = "2025-06-01"
+
+# the free workers.dev address; add "routes" here when the family site gets its own domain
+workers_dev = true
+
+# the games and the server come from the shared repository (games.json says which version); build.mjs joins them with this site's own files
+[build]
+command = "node build.mjs"
+watch_dir = ["public", "../websiteGames-Common/public", "../websiteGames-Common/src"]
+
+# One Durable Object per room, one per game for the public room list.
+# SQLite-backed classes are the ones allowed on Cloudflare's free plan.
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "LOBBY"
+class_name = "Lobby"
+
+[[durable_objects.bindings]]
+name = "ACCOUNTS"
+class_name = "Account"
+
+[[durable_objects.bindings]]
+name = "CODES"
+class_name = "Codes"
+
+[[durable_objects.bindings]]
+name = "SOCIAL"
+class_name = "Social"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Lobby"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Account", "Codes"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Social"]
+
+[vars]
+# Who may connect. "*" = any site. For more safety put your sites, comma separated:
+# ALLOWED_ORIGINS = "https://yourname.github.io,http://localhost:8000"
+ALLOWED_ORIGINS = "*"
+# the repository the admin saves to (the key itself, GITHUB_TOKEN, stays a Secret in Cloudflare)
+GITHUB_REPO = "AKhWorkshop/Familia"
+
+# Game files are served by this same Worker; any path that
+# is not a file goes to src/index.js (rooms, accounts, saves).
+[assets]
+directory = "./dist/public"
