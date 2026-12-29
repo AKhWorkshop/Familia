@@ -1,7 +1,7 @@
 // Gets the shared games, then builds this site into dist/ (wrangler runs this by itself, see wrangler.toml).
 //  wrangler dev : uses the folder ../websiteGames-Common as it is, so a change there shows at once
 //  deploy       : uses exactly the commit written in games.json
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -16,3 +16,7 @@ if (process.env.WRANGLER_COMMAND !== "dev" || !existsSync(near)) {
   git("checkout", "-q", "-f", commit); git("clean", "-fdq");
 }
 (await import(pathToFileURL(join(games, "build.mjs")))).build(site);
+// this site's own sections on the home page (public/shelves.js): the shared home page gets one more script, nothing else in it changes
+const home = join(site, "dist", "public", "index.html"), html = readFileSync(home, "utf8"), end = html.lastIndexOf("</body>");
+if (end < 0) throw Error("the home page has no </body> to add shelves.js before");
+writeFileSync(home, html.slice(0, end) + '<script src="shelves.js"></script>' + "\n" + html.slice(end));
