@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0B0A0E">
+<link rel="icon" type="image/svg+xml" href="icon.svg"><script src="../../track.js" data-game="kids"></script><title>فرقعة البالونات</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&display=swap">
+<style>
+/* Balloon pop: balloons float up, a touch pops them. Nothing is lost when one gets away.
+   The menu is for the parent. While the child plays, the only way out is a long press on the lock (or on Esc). */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#0B0A0E;color:#fff;font:15px/1.65 "Alexandria",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+[hidden]{display:none!important}
+#stage{position:fixed;inset:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+body.playing .pifbar{display:none}
+
+#menu{position:absolute;inset:0;z-index:4;overflow:auto;background:rgb(11 10 14/.86);padding:calc(env(safe-area-inset-top,0px) + 52px) 16px 24px;display:flex;touch-action:pan-y}
+.sheet{margin:auto;width:min(420px,100%);text-align:center;display:flex;flex-direction:column;gap:12px}
+.sheet img{width:84px;height:84px;margin:0 auto}
+h1{margin:0;font-weight:700;font-size:30px;line-height:1.3}
+h2{margin:8px 0 0;font-weight:600;font-size:15px;color:#CFC5DB}
+p{margin:0;color:#CFC5DB}
+.note{font-size:13px;color:#ACA2BA}
+.g{display:grid;gap:10px}.g2{grid-template-columns:1fr 1fr}
+button,.btn{font:inherit;font-weight:600;min-height:48px;padding:6px 12px;border-radius:12px;border:1px solid #3A3147;background:#18141F;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;text-decoration:none}
+button small{font-size:12px;font-weight:400;color:#ACA2BA}
+button:hover,.btn:hover{border-color:#D491FF}
+button.pri{background:#D491FF;border-color:#D491FF;color:#0B0A0E;font-weight:700;font-size:20px;min-height:60px}
+button.pri:hover{filter:brightness(1.06)}
+button[aria-pressed=true]{background:#2A1F38;border-color:#D491FF;color:#D491FF}
+button:focus-visible,a:focus-visible{outline:2px solid #D491FF;outline-offset:2px}
+.home{position:fixed;top:8px;left:10px;color:#fff}
+
+/* the lock: hold it for two seconds to leave */
+#lock{position:absolute;z-index:3;top:calc(env(safe-area-inset-top,0px) + 10px);left:calc(env(safe-area-inset-left,0px) + 10px);width:48px;height:48px;min-height:0;padding:0;border:0;border-radius:50%;background:rgb(255 255 255/.1);color:rgb(255 255 255/.7);touch-action:none}
+#lock svg{position:absolute;inset:0;width:100%;height:100%}
+#lock .ring{fill:none;stroke:#D491FF;stroke-width:3;stroke-linecap:round;stroke-dasharray:138.3;stroke-dashoffset:138.3;transform:rotate(-90deg);transform-origin:center}
+#lock.hold .ring{stroke-dashoffset:0;transition:stroke-dashoffset 2s linear}
+#hint{position:absolute;z-index:3;top:calc(env(safe-area-inset-top,0px) + 18px);left:calc(env(safe-area-inset-left,0px) + 68px);background:rgb(24 20 31/.92);border:1px solid #3A3147;border-radius:999px;padding:4px 14px;font-size:13px;font-weight:600;pointer-events:none}
+</style>
+</head><body>
+<a class="home" href="../../">الرئيسية</a>
+<main id="stage">
+<canvas id="c" aria-label="مساحة اللعب: المس البالونات لتفرقع"></canvas>
+<button id="lock" hidden aria-label="اضغط مطولًا للخروج"><svg viewBox="0 0 48 48" aria-hidden="true"><circle class="ring" cx="24" cy="24" r="22"/><rect x="16" y="22" width="16" height="12" rx="3" fill="currentColor"/><path d="M19 22v-3a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.6"/></svg></button>
+<div id="hint" role="status" hidden>اضغط مطولًا للخروج</div>
+<div id="menu"><div class="sheet">
+<img src="icon.svg" alt="">
+<h1>فرقعة البالونات</h1>
+<p>بالونات ملوّنة تصعد إلى الأعلى. المسها لتفرقع، أو اضغط أي مفتاح.</p>
+<button class="pri" id="start">ابدأ</button>
+<h2>البالونات</h2>
+<div class="g g2" id="paces">
+<button data-pace="calm">كبيرة وهادئة<small>للأصغر سنًّا</small></button>
+<button data-pace="fast">أصغر وأسرع<small>لمن يريد تحدّيًا</small></button>
+</div>
+<h2>الإعدادات</h2>
+<div class="g g2"><button id="sound"></button><button id="full"></button></div>
+<p class="note">للخروج أثناء اللعب: اضغط مطولًا على القفل في أعلى الشاشة، أو على مفتاح Esc.</p>
+<a class="btn" href="../">كل ألعاب الأطفال</a>
+</div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),canvas=$('c'),ctx=canvas.getContext('2d')
+const store={
+ all(){try{return JSON.parse(localStorage.getItem('kidspop'))||{}}catch{return {}}},
+ get(k,d){return this.all()[k]??d},
+ set(k,v){try{localStorage.setItem('kidspop',JSON.stringify({...this.all(),[k]:v}))}catch{}}
+}
+const COLORS=['#D491FF','#FF7AB6','#FFD84D','#5EE6FF','#7CF29A','#FF9F4A']
+const ANIMALS=['🐱','🐶','🐰','🐥','🐟','🦋','🐢','🐘','🦁','🐑','🐪','🐴','🐝','🐞','🦆']
+const TAU=Math.PI*2
+const rand=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)]
+
+let pace=store.get('pace','calm'),muted=store.get('muted',false),wantFull=store.get('full',true)
+let playing=false,W=0,H=0,balloons=[],bits=[],rings=[],gifts=[],popped=0,lastSpawn=0,lastFrame=0
+const canFull=!!document.documentElement.requestFullscreen
+// calm: a few big slow balloons that are easy to hit. fast: more of them, smaller and quicker
+const PACE={calm:{n:()=>W>900?7:5,r:[.1,.13],v:[.07,.1],gap:650,reach:1.3},fast:{n:()=>W>900?11:8,r:[.07,.095],v:[.13,.19],gap:320,reach:1.18}}
+
+/* ---------- balloons ---------- */
+function addBalloon(y){
+ const p=PACE[pace],r=Math.min(W,H)*rand(...p.r)
+ balloons.push({x:rand(r*1.2,W-r*1.2),y:y??H+r*1.4,r,v:H*rand(...p.v),color:pick(COLORS),ph:rand(0,6),gift:Math.random()<.3?pick(ANIMALS):''})
+}
+const swayX=(b,now)=>b.x+Math.sin(now/900+b.ph)*b.r*.25
+function popBalloon(b,now){
+ balloons.splice(balloons.indexOf(b),1);popped++
+ const x=swayX(b,now),y=b.y
+ rings.push({x,y,r:b.r,color:b.color,born:now})
+ for(let i=0;i<18;i++){const a=rand(0,TAU),v=rand(.6,1.7)*b.r*2.6;bits.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-b.r,r:rand(.05,.11)*b.r,color:Math.random()<.75?b.color:pick(COLORS),born:now,life:rand(500,950)})}
+ if(b.gift)gifts.push({x,y,r:b.r,v:b.gift,born:now})   // some balloons hide an animal
+ popSound();note(Math.floor(x/W*15))
+ if(popped%10===0){   // every ten balloons: a small party
+  for(let i=0;i<50;i++)bits.push({x:rand(0,W),y:rand(-H*.1,H*.25),vx:rand(-60,60),vy:rand(0,120),r:rand(4,9),color:pick(COLORS),born:now,life:rand(900,1600)})
+  for(let i=1;i<4;i++)setTimeout(()=>note(5+i*2,.8),i*120)
+ }
+ if(bits.length>600)bits.splice(0,bits.length-600)
+}
+function hit(x,y,now){
+ const k=PACE[pace].reach
+ for(let i=balloons.length-1;i>=0;i--){const b=balloons[i],dx=(x-swayX(b,now))/(b.r*k),dy=(y-b.y)/(b.r*1.18*k);if(dx*dx+dy*dy<=1)return b}
+ return null
+}
+function spark(x,y,r){bits.push({x,y,vx:rand(-30,30),vy:rand(-50,-10),r,color:pick(COLORS),born:performance.now(),life:rand(450,800)})}
+
+/* ---------- sound ---------- */
+let ac=null,out=null,noise=null,lastNote=0
+function audio(){
+ if(muted)return null
+ if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null
+  ac=new A();const comp=ac.createDynamicsCompressor();out=ac.createGain();out.gain.value=.45;out.connect(comp);comp.connect(ac.destination)}
+ if(ac.state==='suspended')ac.resume()
+ return ac
+}
+function note(i,vol=1){
+ const a=audio(),now=performance.now();if(!a||now-lastNote<35)return
+ lastNote=now
+ const n=((i%15)+15)%15,f=261.63*2**(([0,2,4,7,9][n%5]+12*Math.floor(n/5))/12),t=a.currentTime
+ const o=a.createOscillator(),o2=a.createOscillator(),g=a.createGain(),g2=a.createGain()
+ o.type='triangle';o.frequency.value=f;o2.type='sine';o2.frequency.value=f*2;g2.gain.value=.22
+ g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.4*vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+.85)
+ o.connect(g);o2.connect(g2);g2.connect(g);g.connect(out);o.start(t);o2.start(t);o.stop(t+.9);o2.stop(t+.9)
+}
+function popSound(){
+ const a=audio();if(!a)return
+ if(!noise){noise=a.createBuffer(1,Math.floor(a.sampleRate*.12),a.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*(1-i/d.length)**2}
+ const t=a.currentTime,s=a.createBufferSource(),f=a.createBiquadFilter(),g=a.createGain()
+ s.buffer=noise;f.type='lowpass';f.frequency.setValueAtTime(3800,t);f.frequency.exponentialRampToValueAtTime(500,t+.1);g.gain.value=.7
+ s.connect(f);f.connect(g);g.connect(out);s.start(t)
+ const o=a.createOscillator(),g2=a.createGain();o.frequency.setValueAtTime(520,t);o.frequency.exponentialRampToValueAtTime(90,t+.09)
+ g2.gain.setValueAtTime(.5,t);g2.gain.exponentialRampToValueAtTime(.0001,t+.1);o.connect(g2);g2.connect(out);o.start(t);o.stop(t+.11)
+}
+
+/* ---------- drawing ---------- */
+function resize(){
+ const d=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight
+ canvas.width=Math.round(W*d);canvas.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0)
+}
+function drawBalloon(b,now){
+ const r=b.r
+ ctx.save();ctx.translate(swayX(b,now),b.y);ctx.rotate(Math.cos(now/900+b.ph)*.07)
+ ctx.strokeStyle='rgb(255 255 255/.4)';ctx.lineWidth=Math.max(1.5,r*.03);ctx.lineCap='round'
+ ctx.beginPath();ctx.moveTo(0,r*1.3);ctx.bezierCurveTo(r*.28,r*1.75,-r*.28,r*2.1,r*.06,r*2.6);ctx.stroke()
+ ctx.fillStyle=b.color;ctx.beginPath();ctx.moveTo(0,r*1.1);ctx.lineTo(r*.15,r*1.34);ctx.lineTo(-r*.15,r*1.34);ctx.closePath();ctx.fill()
+ ctx.beginPath();ctx.ellipse(0,0,r,r*1.18,0,0,TAU);ctx.fill()
+ const g=ctx.createRadialGradient(-r*.3,-r*.45,r*.1,0,0,r*1.3);g.addColorStop(0,'rgb(255 255 255/.28)');g.addColorStop(.55,'rgb(255 255 255/0)');g.addColorStop(1,'rgb(0 0 0/.3)')
+ ctx.fillStyle=g;ctx.fill()
+ ctx.fillStyle='rgb(255 255 255/.5)';ctx.beginPath();ctx.ellipse(-r*.4,-r*.52,r*.13,r*.26,.5,0,TAU);ctx.fill()
+ ctx.restore()
+}
+const back=t=>{const c=1.9;return 1+(c+1)*(t-1)**3+c*(t-1)**2}
+function frame(now){
+ requestAnimationFrame(frame)
+ const dt=Math.min(.05,(now-lastFrame)/1000||0);lastFrame=now
+ ctx.globalAlpha=1;ctx.fillStyle='#0B0A0E';ctx.fillRect(0,0,W,H)
+ const p=PACE[pace]
+ if(balloons.length<p.n()&&now-lastSpawn>p.gap){lastSpawn=now;addBalloon()}
+ for(const b of balloons)b.y-=b.v*dt
+ balloons=balloons.filter(b=>b.y>-b.r*3)
+ for(const b of balloons)drawBalloon(b,now)
+ rings=rings.filter(q=>now-q.born<320)
+ for(const q of rings){const t=(now-q.born)/320;ctx.globalAlpha=1-t;ctx.strokeStyle=q.color;ctx.lineWidth=q.r*.16*(1-t)+1;ctx.beginPath();ctx.arc(q.x,q.y,q.r*(.9+t*.9),0,TAU);ctx.stroke()}
+ gifts=gifts.filter(q=>now-q.born<1700)
+ ctx.textAlign='center';ctx.textBaseline='middle'
+ for(const q of gifts){const age=now-q.born,t=age/1700,s=q.r*1.5*(age<340?back(age/340):1)
+  ctx.globalAlpha=t>.7?1-(t-.7)/.3:1;ctx.font=`${s}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`;ctx.fillText(q.v,q.x,q.y-age/1000*q.r*.35)}
+ bits=bits.filter(q=>now-q.born<q.life)
+ for(const q of bits){const a=(now-q.born)/1000,k=1-(now-q.born)/q.life;ctx.globalAlpha=k;ctx.fillStyle=q.color;ctx.beginPath();ctx.arc(q.x+q.vx*a,q.y+q.vy*a+260*a*a,q.r*(.5+.5*k),0,TAU);ctx.fill()}
+}
+
+/* ---------- touches and keys ---------- */
+function touch(x,y){
+ const now=performance.now(),b=hit(x,y,now)
+ if(b)return popBalloon(b,now)
+ for(let i=0;i<3;i++)spark(x,y,Math.min(W,H)*.012)   // a miss still answers, so the child sees the touch was felt
+}
+let lastRepeat=0,escAt=0
+addEventListener('keydown',e=>{
+ if(!playing)return
+ e.preventDefault();e.stopPropagation()
+ const now=performance.now()
+ if(e.key==='Escape'){if(!escAt)escAt=now;else if(now-escAt>=2000)return stop()}
+ if(e.repeat){if(now-lastRepeat<230)return;lastRepeat=now}   // a key held down (or sat on) pops a few a second, not all at once
+ // any key pops the balloon nearest to getting away
+ let top=null;for(const b of balloons)if(b.y>b.r&&b.y<H&&(!top||b.y<top.y))top=b
+ if(top)popBalloon(top,now)
+},true)
+addEventListener('keyup',e=>{if(e.key==='Escape')escAt=0;if(playing)e.preventDefault()},true)
+const fingers=new Set()
+canvas.addEventListener('pointerdown',e=>{
+ if(!playing)return
+ e.preventDefault();try{canvas.setPointerCapture(e.pointerId)}catch{}
+ fingers.add(e.pointerId);touch(e.clientX,e.clientY)
+})
+canvas.addEventListener('pointermove',e=>{   // a finger dragged across the screen pops what it passes
+ if(!playing||!fingers.has(e.pointerId))return
+ const now=performance.now(),b=hit(e.clientX,e.clientY,now);if(b)popBalloon(b,now)
+})
+for(const ev of ['pointerup','pointercancel'])canvas.addEventListener(ev,e=>fingers.delete(e.pointerId))
+for(const ev of ['contextmenu','dragstart','selectstart','gesturestart'])addEventListener(ev,e=>{if(playing)e.preventDefault()})
+addEventListener('wheel',e=>{if(playing&&e.ctrlKey)e.preventDefault()},{passive:false})
+const leaveAsk=e=>{e.preventDefault();e.returnValue=''}
+
+/* ---------- start and stop ---------- */
+let wake=null
+async function keepAwake(){try{if(playing&&navigator.wakeLock)wake=await navigator.wakeLock.request('screen')}catch{}}
+function start(){
+ playing=true;document.body.classList.add('playing');$('menu').hidden=true;$('lock').hidden=false;escAt=0;fingers.clear();popped=0
+ audio();addEventListener('beforeunload',leaveAsk)
+ if(wantFull&&canFull)document.documentElement.requestFullscreen({navigationUI:'hide'}).then(()=>navigator.keyboard&&navigator.keyboard.lock&&navigator.keyboard.lock()).catch(()=>{})
+ keepAwake();canvas.focus({preventScroll:true})
+ balloons=[];const n=PACE[pace].n();for(let i=0;i<n;i++)addBalloon(H*rand(.35,1))   // the screen starts with balloons on it
+}
+function stop(){
+ playing=false;document.body.classList.remove('playing');$('menu').hidden=false;$('lock').hidden=true;$('hint').hidden=true;$('lock').classList.remove('hold')
+ removeEventListener('beforeunload',leaveAsk)
+ if(navigator.keyboard&&navigator.keyboard.unlock)navigator.keyboard.unlock()
+ if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
+ if(wake){wake.release().catch(()=>{});wake=null}
+ $('start').focus({preventScroll:true})
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')keepAwake()})
+// the lock: two seconds of holding leaves; a short press only says how
+let holdTimer=0,hintTimer=0
+const lock=$('lock')
+lock.addEventListener('pointerdown',e=>{
+ e.preventDefault();try{lock.setPointerCapture(e.pointerId)}catch{}
+ lock.classList.add('hold');clearTimeout(holdTimer);holdTimer=setTimeout(stop,2000)
+})
+for(const ev of ['pointerup','pointercancel','pointerleave'])lock.addEventListener(ev,()=>{
+ if(!lock.classList.contains('hold'))return
+ lock.classList.remove('hold');clearTimeout(holdTimer)
+ if(playing){$('hint').hidden=false;clearTimeout(hintTimer);hintTimer=setTimeout(()=>$('hint').hidden=true,2200)}
+})
+lock.addEventListener('click',e=>e.preventDefault())
+
+/* ---------- the menu ---------- */
+function labels(){
+ for(const b of $('paces').children)b.setAttribute('aria-pressed',b.dataset.pace===pace)
+ $('sound').textContent='الصوت: '+(muted?'مغلق':'يعمل')
+ $('full').textContent='ملء الشاشة: '+(wantFull?'نعم':'لا');$('full').hidden=!canFull
+}
+$('paces').onclick=e=>{const b=e.target.closest('button');if(!b)return;pace=b.dataset.pace;store.set('pace',pace);labels()}
+$('sound').onclick=()=>{muted=!muted;store.set('muted',muted);labels();if(!muted)note(7)}
+$('full').onclick=()=>{wantFull=!wantFull;store.set('full',wantFull);labels()}
+$('start').onclick=start
+addEventListener('resize',resize)
+resize();labels();requestAnimationFrame(frame)
+</script>
+</body></html>
