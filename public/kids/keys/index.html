@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0B0A0E">
+<link rel="icon" type="image/svg+xml" href="icon.svg"><script src="../../track.js" data-game="kids"></script><title>لوحة مفاتيح الطفل</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&display=swap">
+<style>
+/* Baby keyboard: every key and every touch shows a shape, a letter or an animal and plays a note.
+   The menu is for the parent. While the child plays, the only way out is a long press on the lock (or on Esc). */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#0B0A0E;color:#fff;font:15px/1.65 "Alexandria",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+[hidden]{display:none!important}
+#stage{position:fixed;inset:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+body.playing .pifbar{display:none}
+
+#menu{position:absolute;inset:0;z-index:4;overflow:auto;background:rgb(11 10 14/.86);padding:calc(env(safe-area-inset-top,0px) + 52px) 16px 24px;display:flex;touch-action:pan-y}
+.sheet{margin:auto;width:min(420px,100%);text-align:center;display:flex;flex-direction:column;gap:12px}
+.sheet img{width:84px;height:84px;margin:0 auto}
+h1{margin:0;font-weight:700;font-size:30px;line-height:1.3}
+h2{margin:8px 0 0;font-weight:600;font-size:15px;color:#CFC5DB}
+p{margin:0;color:#CFC5DB}
+.note{font-size:13px;color:#ACA2BA}
+.g{display:grid;gap:10px}.g2{grid-template-columns:1fr 1fr}
+button,.btn{font:inherit;font-weight:600;min-height:48px;padding:6px 12px;border-radius:12px;border:1px solid #3A3147;background:#18141F;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;text-decoration:none}
+button:hover,.btn:hover{border-color:#D491FF}
+button.pri{background:#D491FF;border-color:#D491FF;color:#0B0A0E;font-weight:700;font-size:20px;min-height:60px}
+button.pri:hover{filter:brightness(1.06)}
+button[aria-pressed=true]{background:#2A1F38;border-color:#D491FF;color:#D491FF}
+button:focus-visible,a:focus-visible{outline:2px solid #D491FF;outline-offset:2px}
+.home{position:fixed;top:8px;left:10px;color:#fff}
+
+/* the lock: hold it for two seconds to leave */
+#lock{position:absolute;z-index:3;top:calc(env(safe-area-inset-top,0px) + 10px);left:calc(env(safe-area-inset-left,0px) + 10px);width:48px;height:48px;min-height:0;padding:0;border:0;border-radius:50%;background:rgb(255 255 255/.1);color:rgb(255 255 255/.7);touch-action:none}
+#lock svg{position:absolute;inset:0;width:100%;height:100%}
+#lock .ring{fill:none;stroke:#D491FF;stroke-width:3;stroke-linecap:round;stroke-dasharray:138.3;stroke-dashoffset:138.3;transform:rotate(-90deg);transform-origin:center}
+#lock.hold .ring{stroke-dashoffset:0;transition:stroke-dashoffset 2s linear}
+#hint{position:absolute;z-index:3;top:calc(env(safe-area-inset-top,0px) + 18px);left:calc(env(safe-area-inset-left,0px) + 68px);background:rgb(24 20 31/.92);border:1px solid #3A3147;border-radius:999px;padding:4px 14px;font-size:13px;font-weight:600;pointer-events:none}
+</style>
+</head><body>
+<a class="home" href="../../">الرئيسية</a>
+<main id="stage">
+<canvas id="c" aria-label="مساحة اللعب: اضغط أي مفتاح أو المس الشاشة"></canvas>
+<button id="lock" hidden aria-label="اضغط مطولًا للخروج"><svg viewBox="0 0 48 48" aria-hidden="true"><circle class="ring" cx="24" cy="24" r="22"/><rect x="16" y="22" width="16" height="12" rx="3" fill="currentColor"/><path d="M19 22v-3a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.6"/></svg></button>
+<div id="hint" role="status" hidden>اضغط مطولًا للخروج</div>
+<div id="menu"><div class="sheet">
+<img src="icon.svg" alt="">
+<h1>لوحة مفاتيح الطفل</h1>
+<p>كل ضغطة على لوحة المفاتيح، أو لمسة على الشاشة، تُظهر شكلًا ملوّنًا وتُصدر نغمة.</p>
+<button class="pri" id="start">ابدأ</button>
+<h2>ماذا يظهر؟</h2>
+<div class="g g2" id="shows">
+<button data-show="all">الكل</button>
+<button data-show="shapes">أشكال</button>
+<button data-show="letters">حروف وأرقام</button>
+<button data-show="animals">حيوانات</button>
+</div>
+<h2>الإعدادات</h2>
+<div class="g g2"><button id="sound"></button><button id="full"></button></div>
+<p class="note">للخروج أثناء اللعب: اضغط مطولًا على القفل في أعلى الشاشة، أو على مفتاح Esc.</p>
+<a class="btn" href="../">كل ألعاب الأطفال</a>
+</div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),canvas=$('c'),ctx=canvas.getContext('2d')
+const store={
+ all(){try{return JSON.parse(localStorage.getItem('kidskeys'))||{}}catch{return {}}},
+ get(k,d){return this.all()[k]??d},
+ set(k,v){try{localStorage.setItem('kidskeys',JSON.stringify({...this.all(),[k]:v}))}catch{}}
+}
+const COLORS=['#D491FF','#FF7AB6','#FFD84D','#5EE6FF','#7CF29A','#FF9F4A','#FFFFFF']
+const SHAPES=['circle','star','heart','square','triangle','flower','moon','diamond']
+const ANIMALS=['🐱','🐶','🐰','🐥','🐟','🦋','🐢','🐘','🦁','🐑','🐪','🐴','🐝','🐞','🦆']
+const ALPHA=[...'ابتثجحخدذرزسشصضطظعغفقكلمنهوي'],NUM=[...'٠١٢٣٤٥٦٧٨٩']
+// the letter printed on each key of an Arabic keyboard
+const AR={KeyQ:'ض',KeyW:'ص',KeyE:'ث',KeyR:'ق',KeyT:'ف',KeyY:'غ',KeyU:'ع',KeyI:'ه',KeyO:'خ',KeyP:'ح',BracketLeft:'ج',BracketRight:'د',
+ KeyA:'ش',KeyS:'س',KeyD:'ي',KeyF:'ب',KeyG:'ل',KeyH:'ا',KeyJ:'ت',KeyK:'ن',KeyL:'م',Semicolon:'ك',Quote:'ط',
+ KeyZ:'ئ',KeyX:'ء',KeyC:'ؤ',KeyV:'ر',KeyB:'لا',KeyN:'ى',KeyM:'ة',Comma:'و',Period:'ز',Slash:'ظ',Backquote:'ذ'}
+const TAU=Math.PI*2
+const rand=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)]
+const hash=s=>{let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return h}
+
+let show=store.get('show','all'),muted=store.get('muted',false),wantFull=store.get('full',true)
+let playing=false,W=0,H=0,items=[],bits=[],bubbles=[]
+const canFull=!!document.documentElement.requestFullscreen
+
+/* ---------- what a key or a touch shows ---------- */
+function thing(code){
+ const h=code?hash(code):Math.floor(Math.random()*1e6)
+ if(code&&show!=='shapes'&&show!=='animals'){
+  if(AR[code])return{t:'text',v:AR[code]}
+  const d=/^(Digit|Numpad)(\d)$/.exec(code);if(d)return{t:'text',v:NUM[+d[2]]}
+ }
+ if(show==='letters')return{t:'text',v:code?ALPHA[h%ALPHA.length]:pick(Math.random()<.75?ALPHA:NUM)}
+ if(show==='animals')return{t:'emoji',v:ANIMALS[h%ANIMALS.length]}
+ if(show==='shapes')return{t:'shape',v:SHAPES[h%SHAPES.length]}
+ const k=code?h%2:Math.floor(Math.random()*3)   // "all": other keys give a shape or an animal, a touch gives anything
+ return k===0?{t:'shape',v:SHAPES[(h>>>3)%SHAPES.length]}:k===1?{t:'emoji',v:ANIMALS[(h>>>3)%ANIMALS.length]}:{t:'text',v:pick(ALPHA)}
+}
+function spawn(x,y,size,th){
+ const color=pick(COLORS)
+ items.push({x,y,size,color,th,born:performance.now(),life:2600,rot:rand(-.25,.25),ph:rand(0,6),vx:rand(-14,14),vy:rand(-34,-14)})
+ if(items.length>90)items.splice(0,items.length-90)
+ for(let i=0;i<10;i++){const a=rand(0,Math.PI*2),v=rand(.5,1.5)*size*2.2;bits.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-size*.6,r:rand(.04,.09)*size,color:pick(COLORS),born:performance.now(),life:rand(500,900)})}
+ if(bits.length>500)bits.splice(0,bits.length-500)
+}
+function spark(x,y,r){bits.push({x,y,vx:rand(-30,30),vy:rand(-50,-10),r,color:pick(COLORS),born:performance.now(),life:rand(450,800)})}
+function keyPress(code){
+ const m=Math.min(W,H),size=m*rand(.15,.21)
+ spawn(rand(size*1.1,W-size*1.1),rand(size*1.1,H-size*1.1),size,thing(code))
+ note(hash(code)%15)
+}
+function touch(x,y){spawn(x,y,Math.min(W,H)*rand(.1,.14),thing(''));note(Math.floor(x/W*15))}
+
+/* ---------- sound: soft notes from a five-note scale, so any mix of keys sounds pleasant ---------- */
+let ac=null,out=null,lastNote=0
+function audio(){
+ if(muted)return null
+ if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null
+  ac=new A();const comp=ac.createDynamicsCompressor();out=ac.createGain();out.gain.value=.45;out.connect(comp);comp.connect(ac.destination)}
+ if(ac.state==='suspended')ac.resume()
+ return ac
+}
+function note(i,vol=1){
+ const a=audio(),now=performance.now();if(!a||now-lastNote<35)return
+ lastNote=now
+ const n=((i%15)+15)%15,f=261.63*2**(([0,2,4,7,9][n%5]+12*Math.floor(n/5))/12),t=a.currentTime
+ const o=a.createOscillator(),o2=a.createOscillator(),g=a.createGain(),g2=a.createGain()
+ o.type='triangle';o.frequency.value=f;o2.type='sine';o2.frequency.value=f*2;g2.gain.value=.22
+ g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.5*vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+.85)
+ o.connect(g);o2.connect(g2);g2.connect(g);g.connect(out);o.start(t);o2.start(t);o.stop(t+.9);o2.stop(t+.9)
+}
+
+/* ---------- drawing ---------- */
+function resize(){
+ const d=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight
+ canvas.width=Math.round(W*d);canvas.height=Math.round(H*d);ctx.setTransform(d,0,0,d,0,0)
+ if(!bubbles.length)for(let i=0;i<12;i++)bubbles.push({x:Math.random(),y:Math.random(),r:rand(.02,.07),v:rand(.008,.022),ph:rand(0,6)})
+}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function face(r,oy){
+ ctx.fillStyle=ctx.strokeStyle='rgb(11 10 14/.85)'
+ ctx.beginPath();ctx.arc(-r*.3,oy-r*.12,r*.085,0,TAU);ctx.moveTo(r*.385,oy-r*.12);ctx.arc(r*.3,oy-r*.12,r*.085,0,TAU);ctx.fill()
+ ctx.beginPath();ctx.lineWidth=r*.08;ctx.lineCap='round';ctx.arc(0,oy+r*.05,r*.3,Math.PI*.15,Math.PI*.85);ctx.stroke()
+}
+const draw={
+ circle(r){ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.fill();face(r,0)},
+ square(r){rr(-r*.85,-r*.85,r*1.7,r*1.7,r*.3);ctx.fill();face(r,0)},
+ diamond(r){ctx.rotate(Math.PI/4);rr(-r*.68,-r*.68,r*1.36,r*1.36,r*.22);ctx.fill();ctx.rotate(-Math.PI/4);face(r*.75,0)},
+ triangle(r){ctx.beginPath();ctx.moveTo(0,-r*.9);ctx.lineTo(r*.9,r*.7);ctx.lineTo(-r*.9,r*.7);ctx.closePath();ctx.lineJoin='round';ctx.lineWidth=r*.24;ctx.stroke();ctx.fill();face(r*.62,r*.28)},
+ star(r){ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i%2?r*.5:r;ctx.lineTo(Math.cos(a)*q,Math.sin(a)*q)}ctx.closePath();ctx.lineJoin='round';ctx.lineWidth=r*.2;ctx.stroke();ctx.fill();face(r*.55,r*.06)},
+ heart(r){ctx.beginPath();ctx.moveTo(0,r*.95);ctx.bezierCurveTo(-r*1.55,-r*.1,-r*.9,-r*1.2,0,-r*.45);ctx.bezierCurveTo(r*.9,-r*1.2,r*1.55,-r*.1,0,r*.95);ctx.fill();face(r*.7,-r*.08)},
+ flower(r,c){for(let i=0;i<6;i++){const a=i*Math.PI/3;ctx.beginPath();ctx.arc(Math.cos(a)*r*.56,Math.sin(a)*r*.56,r*.42,0,TAU);ctx.fill()}
+  ctx.fillStyle=c==='#FFD84D'?'#FFFFFF':'#FFD84D';ctx.beginPath();ctx.arc(0,0,r*.42,0,TAU);ctx.fill();face(r*.42,0)},
+ moon(r){ctx.save();ctx.beginPath();ctx.arc(0,0,r,0,TAU);ctx.clip();ctx.beginPath();ctx.rect(-r*2,-r*2,r*4,r*4);ctx.moveTo(r*1.34,-r*.18);ctx.arc(r*.48,-r*.18,r*.86,0,TAU);ctx.fill('evenodd');ctx.restore()}
+}
+const back=t=>{const c=1.9;return 1+(c+1)*(t-1)**3+c*(t-1)**2}
+function frame(now){
+ requestAnimationFrame(frame)
+ ctx.globalAlpha=1;ctx.fillStyle='#0B0A0E';ctx.fillRect(0,0,W,H)
+ // slow bubbles in the background, so the page is never empty
+ ctx.lineWidth=2;ctx.strokeStyle='#D491FF'
+ for(const b of bubbles){const y=((b.y-now/1000*b.v)%1.2+1.2)%1.2-.1;ctx.globalAlpha=.13;ctx.beginPath();ctx.arc(b.x*W+Math.sin(now/1700+b.ph)*14,y*H,b.r*Math.min(W,H),0,TAU);ctx.stroke()}
+ items=items.filter(it=>now-it.born<it.life)
+ for(const it of items){
+  const age=now-it.born,t=age/it.life,fade=t>.72?1-(t-.72)/.28:1,s=it.size*(age<340?back(age/340):1)*(.88+.12*fade)
+  const x=it.x+it.vx*age/1000,y=it.y+it.vy*age/1000
+  const g=ctx.createRadialGradient(x,y,0,x,y,s*1.7);g.addColorStop(0,it.color);g.addColorStop(1,'rgb(11 10 14/0)')
+  ctx.globalAlpha=.2*fade;ctx.fillStyle=g;ctx.fillRect(x-s*1.7,y-s*1.7,s*3.4,s*3.4)
+  ctx.save();ctx.globalAlpha=fade;ctx.translate(x,y);ctx.rotate(it.rot+Math.sin(age/380+it.ph)*.12);ctx.fillStyle=ctx.strokeStyle=it.color
+  if(it.th.t==='shape')draw[it.th.v](s,it.color)
+  else{ctx.textAlign='center';ctx.textBaseline='middle'
+   ctx.font=it.th.t==='emoji'?`${s*1.6}px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif`:`700 ${s*1.7}px Alexandria,"Segoe UI",Tahoma,sans-serif`
+   ctx.fillText(it.th.v,0,it.th.t==='emoji'?s*.08:0)}
+  ctx.restore()
+ }
+ bits=bits.filter(p=>now-p.born<p.life)
+ for(const p of bits){const a=(now-p.born)/1000,k=1-(now-p.born)/p.life;ctx.globalAlpha=k;ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x+p.vx*a,p.y+p.vy*a+260*a*a,p.r*(.5+.5*k),0,TAU);ctx.fill()}
+}
+
+/* ---------- keys and touches ---------- */
+let lastRepeat=0,escAt=0
+addEventListener('keydown',e=>{
+ if(!playing)return
+ e.preventDefault();e.stopPropagation()
+ const now=performance.now()
+ if(e.key==='Escape'){if(!escAt)escAt=now;else if(now-escAt>=2000)return stop()}
+ if(e.repeat){if(now-lastRepeat<230)return;lastRepeat=now}   // a key held down (or sat on) does not flood the screen
+ keyPress(e.code||e.key||'key')
+},true)
+addEventListener('keyup',e=>{if(e.key==='Escape')escAt=0;if(playing)e.preventDefault()},true)
+const fingers=new Map()
+let hover=null
+canvas.addEventListener('pointerdown',e=>{
+ if(!playing)return
+ e.preventDefault();try{canvas.setPointerCapture(e.pointerId)}catch{}
+ fingers.set(e.pointerId,{x:e.clientX,y:e.clientY,d:0});touch(e.clientX,e.clientY)
+})
+canvas.addEventListener('pointermove',e=>{
+ if(!playing)return
+ const f=fingers.get(e.pointerId)||(e.pointerType==='mouse'?hover||(hover={x:e.clientX,y:e.clientY,d:0}):null);if(!f)return
+ const d=Math.hypot(e.clientX-f.x,e.clientY-f.y);if(d<26)return
+ f.x=e.clientX;f.y=e.clientY;f.d+=d
+ const m=Math.min(W,H),held=f!==hover
+ spark(f.x,f.y,m*(held?.022:.011))
+ if(held&&f.d>150){f.d=0;spark(f.x,f.y,m*.03);note(Math.floor(f.x/W*15),.55)}   // a dragged finger draws a trail and plays as it moves
+})
+for(const ev of ['pointerup','pointercancel'])canvas.addEventListener(ev,e=>fingers.delete(e.pointerId))
+for(const ev of ['contextmenu','dragstart','selectstart','gesturestart'])addEventListener(ev,e=>{if(playing)e.preventDefault()})
+addEventListener('wheel',e=>{if(playing&&e.ctrlKey)e.preventDefault()},{passive:false})
+const leaveAsk=e=>{e.preventDefault();e.returnValue=''}
+
+/* ---------- start and stop ---------- */
+let wake=null
+async function keepAwake(){try{if(playing&&navigator.wakeLock)wake=await navigator.wakeLock.request('screen')}catch{}}
+function start(){
+ playing=true;document.body.classList.add('playing');$('menu').hidden=true;$('lock').hidden=false;escAt=0;hover=null;fingers.clear()
+ audio();addEventListener('beforeunload',leaveAsk)
+ if(wantFull&&canFull)document.documentElement.requestFullscreen({navigationUI:'hide'}).then(()=>navigator.keyboard&&navigator.keyboard.lock&&navigator.keyboard.lock()).catch(()=>{})
+ keepAwake();canvas.focus({preventScroll:true})
+ for(let i=0;i<3;i++)setTimeout(()=>{if(playing)keyPress('hello'+i)},250+i*260)   // a small welcome, so the child sees what happens
+}
+function stop(){
+ playing=false;document.body.classList.remove('playing');$('menu').hidden=false;$('lock').hidden=true;$('hint').hidden=true;$('lock').classList.remove('hold')
+ removeEventListener('beforeunload',leaveAsk)
+ if(navigator.keyboard&&navigator.keyboard.unlock)navigator.keyboard.unlock()
+ if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
+ if(wake){wake.release().catch(()=>{});wake=null}
+ $('start').focus({preventScroll:true})
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')keepAwake()})
+// the lock: two seconds of holding leaves; a short press only says how
+let holdTimer=0,hintTimer=0
+const lock=$('lock')
+lock.addEventListener('pointerdown',e=>{
+ e.preventDefault();try{lock.setPointerCapture(e.pointerId)}catch{}
+ lock.classList.add('hold');clearTimeout(holdTimer);holdTimer=setTimeout(stop,2000)
+})
+for(const ev of ['pointerup','pointercancel','pointerleave'])lock.addEventListener(ev,()=>{
+ if(!lock.classList.contains('hold'))return
+ lock.classList.remove('hold');clearTimeout(holdTimer)
+ if(playing){$('hint').hidden=false;clearTimeout(hintTimer);hintTimer=setTimeout(()=>$('hint').hidden=true,2200)}
+})
+lock.addEventListener('click',e=>e.preventDefault())
+
+/* ---------- the menu ---------- */
+function labels(){
+ for(const b of $('shows').children)b.setAttribute('aria-pressed',b.dataset.show===show)
+ $('sound').textContent='الصوت: '+(muted?'مغلق':'يعمل')
+ $('full').textContent='ملء الشاشة: '+(wantFull?'نعم':'لا');$('full').hidden=!canFull
+}
+$('shows').onclick=e=>{const b=e.target.closest('button');if(!b)return;show=b.dataset.show;store.set('show',show);labels()}
+$('sound').onclick=()=>{muted=!muted;store.set('muted',muted);labels();if(!muted)note(7)}
+$('full').onclick=()=>{wantFull=!wantFull;store.set('full',wantFull);labels()}
+$('start').onclick=start
+addEventListener('resize',resize)
+resize();labels();requestAnimationFrame(frame)
+if(document.fonts&&document.fonts.load)document.fonts.load('700 60px Alexandria','ض')
+</script>
+</body></html>
