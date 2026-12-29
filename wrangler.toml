@@ -2,8 +2,12 @@ name = "familia"
 main = "dist/src/index.js"
 compatibility_date = "2025-06-01"
 
-# the free workers.dev address; add "routes" here when the family site gets its own domain
+# the site's own domain (and www); the old workers.dev address keeps working too
 workers_dev = true
+routes = [
+  { pattern = "familia.beauty", custom_domain = true },
+  { pattern = "www.familia.beauty", custom_domain = true },
+]
 
 # the games and the server come from the shared repository (games.json says which version); build.mjs joins them with this site's own files
 [build]
