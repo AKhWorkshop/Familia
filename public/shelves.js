@@ -5,7 +5,8 @@
     { title: "ألعاب الأطفال", title_en: "Kids games", games: [
       { name: "لوحة مفاتيح الطفل", name_en: "Baby keyboard", desc: "كل ضغطة أو لمسة تُظهر شكلًا ملوّنًا وتُصدر نغمة.", desc_en: "Every key or touch shows a colourful shape and plays a note.", path: "kids/keys/", icon: "kids/keys/icon.svg" },
       { name: "فرقعة البالونات", name_en: "Balloon pop", desc: "بالونات ملوّنة تصعد، والطفل يلمسها فتفرقع.", desc_en: "Colourful balloons float up, and a touch pops them.", path: "kids/pop/", icon: "kids/pop/icon.svg" },
-      { name: "بيانو الألوان", name_en: "Colour piano", desc: "مفاتيح كبيرة ملوّنة، ولكل مفتاح نغمته.", desc_en: "Big colourful keys, each with its own note.", path: "kids/piano/", icon: "kids/piano/icon.svg" }
+      { name: "بيانو الألوان", name_en: "Colour piano", desc: "مفاتيح كبيرة ملوّنة، ولكل مفتاح نغمته.", desc_en: "Big colourful keys, each with its own note.", path: "kids/piano/", icon: "kids/piano/icon.svg" },
+      { name: "الرسم بالإصبع", name_en: "Finger painting", desc: "يسحب الطفل إصبعه فيرسم بألوان مضيئة.", desc_en: "A dragged finger paints in glowing colours.", path: "kids/draw/", icon: "kids/draw/icon.svg" }
     ] }
   ];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));

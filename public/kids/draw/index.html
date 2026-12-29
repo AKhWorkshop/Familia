@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0B0A0E">
+<link rel="icon" type="image/svg+xml" href="icon.svg"><script src="../../track.js" data-game="kids"></script><title>الرسم بالإصبع</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&display=swap">
+<style>
+/* Finger painting: a dragged finger leaves a glowing line; a row of colours at the bottom, one button wipes the page.
+   The menu is for the parent. While the child plays, the only way out is a long press on the lock (or on Esc). */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#0B0A0E;color:#fff;font:15px/1.65 "Alexandria",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
+[hidden]{display:none!important}
+#stage{position:fixed;inset:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:0}
+#fx{pointer-events:none}
+body.playing .pifbar{display:none}
+
+#menu{position:absolute;inset:0;z-index:4;overflow:auto;background:rgb(11 10 14/.86);padding:calc(env(safe-area-inset-top,0px) + 52px) 16px 24px;display:flex;touch-action:pan-y}
+.sheet{margin:auto;width:min(420px,100%);text-align:center;display:flex;flex-direction:column;gap:12px}
+.sheet img{width:84px;height:84px;margin:0 auto}
+h1{margin:0;font-weight:700;font-size:30px;line-height:1.3}
+h2{margin:8px 0 0;font-weight:600;font-size:15px;color:#CFC5DB}
+p{margin:0;color:#CFC5DB}
+.note{font-size:13px;color:#ACA2BA}
+.g{display:grid;gap:10px}.g2{grid-template-columns:1fr 1fr}
+.sheet button,.btn{font:inherit;font-weight:600;min-height:48px;padding:6px 12px;border-radius:12px;border:1px solid #3A3147;background:#18141F;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;text-decoration:none}
+.sheet button:hover,.btn:hover{border-color:#D491FF}
+.sheet button.pri{background:#D491FF;border-color:#D491FF;color:#0B0A0E;font-weight:700;font-size:20px;min-height:60px}
+.sheet button.pri:hover{filter:brightness(1.06)}
+.sheet button[aria-pressed=true]{background:#2A1F38;border-color:#D491FF;color:#D491FF}
+button:focus-visible,a:focus-visible{outline:2px solid #D491FF;outline-offset:2px}
+.home{position:fixed;top:8px;left:10px;color:#fff}
+
+/* the lock (hold it for two seconds to leave) and the wipe button */
+.round{position:absolute;z-index:3;top:calc(env(safe-area-inset-top,0px) + 10px);width:48px;height:48px;padding:0;border:0;border-radius:50%;background:rgb(255 255 255/.1);color:rgb(255 255 255/.7);touch-action:none;cursor:pointer}
+.round svg{position:absolute;inset:0;width:100%;height:100%}
+#lock{left:calc(env(safe-area-inset-left,0px) + 10px)}
+#wipe{right:calc(env(safe-area-inset-right,0px) + 10px);background:rgb(255 255 255/.16);color:#fff}
+#lock .ring{fill:none;stroke:#D491FF;stroke-width:3;stroke-linecap:round;stroke-dasharray:138.3;stroke-dashoffset:138.3;transform:rotate(-90deg);transform-origin:center}
+#lock.hold .ring{stroke-dashoffset:0;transition:stroke-dashoffset 2s linear}
+#hint{position:absolute;z-index:3;top:calc(env(safe-area-inset-top,0px) + 18px);left:calc(env(safe-area-inset-left,0px) + 68px);background:rgb(24 20 31/.92);border:1px solid #3A3147;border-radius:999px;padding:4px 14px;font-size:13px;font-weight:600;pointer-events:none}
+/* the colours */
+#colors{position:absolute;z-index:3;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);display:flex;justify-content:center;gap:clamp(5px,1.4vw,12px);direction:ltr;pointer-events:none}
+#colors button{pointer-events:auto;width:clamp(34px,9.6vw,58px);height:clamp(34px,9.6vw,58px);padding:0;border-radius:50%;border:3px solid rgb(11 10 14/.9);box-shadow:0 0 0 2px rgb(255 255 255/.25);cursor:pointer;touch-action:none;transition:transform .12s}
+#colors button[aria-pressed=true]{box-shadow:0 0 0 4px #fff;transform:scale(1.12)}
+</style>
+</head><body>
+<a class="home" href="../../">الرئيسية</a>
+<main id="stage">
+<canvas id="c" aria-label="مساحة الرسم: اسحب إصبعك لترسم"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<button id="lock" class="round" hidden aria-label="اضغط مطولًا للخروج"><svg viewBox="0 0 48 48" aria-hidden="true"><circle class="ring" cx="24" cy="24" r="22"/><rect x="16" y="22" width="16" height="12" rx="3" fill="currentColor"/><path d="M19 22v-3a5 5 0 0 1 10 0v3" fill="none" stroke="currentColor" stroke-width="2.6"/></svg></button>
+<button id="wipe" class="round" hidden aria-label="امسح الرسم"><svg viewBox="0 0 48 48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18h18"/><path d="M21 18v-3h6v3"/><path d="M17.5 18l1.3 15h10.4l1.3-15"/><path d="M22 23v6M26 23v6"/></g></svg></button>
+<div id="hint" role="status" hidden>اضغط مطولًا للخروج</div>
+<div id="colors" hidden></div>
+<div id="menu"><div class="sheet">
+<img src="icon.svg" alt="">
+<h1>الرسم بالإصبع</h1>
+<p>اسحب إصبعك على الشاشة لترسم بألوان مضيئة. اختر اللون من الأسفل، وامسح الرسم بزر السلة.</p>
+<button class="pri" id="start">ابدأ</button>
+<h2>الخط</h2>
+<div class="g g2" id="brushes">
+<button data-brush="wide">عريض</button>
+<button data-brush="thin">رفيع</button>
+</div>
+<h2>الإعدادات</h2>
+<div class="g g2"><button id="sound"></button><button id="full"></button></div>
+<p class="note">للخروج أثناء اللعب: اضغط مطولًا على القفل في أعلى الشاشة، أو على مفتاح Esc.</p>
+<a class="btn" href="../">كل ألعاب الأطفال</a>
+</div></div>
+</main>
+<script>
+const $=id=>document.getElementById(id),canvas=$('c'),ctx=canvas.getContext('2d'),fxc=$('fx'),fx=fxc.getContext('2d')
+const store={
+ all(){try{return JSON.parse(localStorage.getItem('kidsdraw'))||{}}catch{return {}}},
+ get(k,d){return this.all()[k]??d},
+ set(k,v){try{localStorage.setItem('kidsdraw',JSON.stringify({...this.all(),[k]:v}))}catch{}}
+}
+const TAU=Math.PI*2
+const rand=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)]
+// the first colour is the rainbow: the line changes colour as it goes
+const COLORS=['rainbow','#FF6B8B','#FF9F4A','#FFD84D','#7CF29A','#5EE6FF','#D491FF','#FFFFFF']
+const NAMES=['قوس قزح','أحمر','برتقالي','أصفر','أخضر','أزرق','بنفسجي','أبيض']
+
+let brush=store.get('brush','wide')==='thin'?'thin':'wide',muted=store.get('muted',false),wantFull=store.get('full',true)
+let playing=false,W=0,H=0,D=1,color='rainbow',hue=rand(0,360),dirty=false,bits=[]
+const canFull=!!document.documentElement.requestFullscreen
+const width=()=>brush==='thin'?Math.max(6,Math.min(W,H)*.012):Math.max(14,Math.min(W,H)*.03)
+const ink=f=>color==='rainbow'?`hsl(${Math.round(f.hue)%360} 100% 66%)`:color
+
+/* ---------- the line ---------- */
+function style(c,w){ctx.strokeStyle=ctx.fillStyle=c;ctx.lineWidth=w;ctx.lineCap=ctx.lineJoin='round';ctx.shadowColor=c;ctx.shadowBlur=w*.7}
+function begin(x,y){
+ const f={x,y,mx:x,my:y,hue,d:0};dirty=true
+ style(ink(f),width());ctx.beginPath();ctx.arc(x,y,width()/2,0,TAU);ctx.fill()   // a touch alone leaves a dot
+ return f
+}
+// the line runs through the middles of the finger's steps, so it stays round however fast the finger moves
+function extend(f,x,y){
+ const d=Math.hypot(x-f.x,y-f.y);if(d<1.5)return
+ const mx=(f.x+x)/2,my=(f.y+y)/2
+ f.hue+=d*.35;hue=f.hue
+ style(ink(f),width());ctx.beginPath();ctx.moveTo(f.mx,f.my);ctx.quadraticCurveTo(f.x,f.y,mx,my);ctx.stroke()
+ f.x=x;f.y=y;f.mx=mx;f.my=my;f.d+=d
+ if(Math.random()<.35)bits.push({x,y,vx:rand(-40,40),vy:rand(-70,-10),r:rand(2,5),color:ink(f),born:performance.now(),life:rand(400,750)})
+ if(f.d>130){f.d=0;note(Math.floor((1-y/H)*15),.5)}   // the line sings as it grows: higher on the page, higher the note
+}
+function finish(f){style(ink(f),width());ctx.beginPath();ctx.moveTo(f.mx,f.my);ctx.lineTo(f.x,f.y);ctx.stroke()}
+function stamp(x,y){   // a key on the keyboard leaves a star
+ const r=Math.min(W,H)*rand(.05,.09),f={hue:rand(0,360)};dirty=true
+ style(ink(f),r*.2);ctx.save();ctx.translate(x,y);ctx.rotate(rand(-.4,.4));ctx.beginPath()
+ for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i%2?r*.5:r;ctx.lineTo(Math.cos(a)*q,Math.sin(a)*q)}
+ ctx.closePath();ctx.stroke();ctx.fill();ctx.restore()
+ note(Math.floor((1-y/H)*15),.7)
+}
+function wipe(){
+ const now=performance.now()
+ ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);ctx.restore();dirty=false
+ for(let i=0;i<70;i++)bits.push({x:rand(0,W),y:rand(0,H),vx:rand(-80,80),vy:rand(-160,-20),r:rand(3,8),color:`hsl(${Math.round(rand(0,360))} 100% 66%)`,born:now,life:rand(500,1000)})
+ for(let i=0;i<4;i++)setTimeout(()=>note(12-i*3,.6),i*70)
+}
+
+/* ---------- sound ---------- */
+let ac=null,out=null,lastNote=0
+function audio(){
+ if(muted)return null
+ if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null
+  ac=new A();const comp=ac.createDynamicsCompressor();out=ac.createGain();out.gain.value=.4;out.connect(comp);comp.connect(ac.destination)}
+ if(ac.state==='suspended')ac.resume()
+ return ac
+}
+function note(i,vol=1){
+ const a=audio(),now=performance.now();if(!a||now-lastNote<35)return
+ lastNote=now
+ const n=Math.max(0,Math.min(14,i)),f=261.63*2**(([0,2,4,7,9][n%5]+12*Math.floor(n/5))/12),t=a.currentTime
+ const o=a.createOscillator(),o2=a.createOscillator(),g=a.createGain(),g2=a.createGain()
+ o.type='triangle';o.frequency.value=f;o2.type='sine';o2.frequency.value=f*2;g2.gain.value=.22
+ g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.4*vol,t+.012);g.gain.exponentialRampToValueAtTime(.0001,t+.7)
+ o.connect(g);o2.connect(g2);g2.connect(g);g.connect(out);o.start(t);o2.start(t);o.stop(t+.75);o2.stop(t+.75)
+}
+
+/* ---------- the page ---------- */
+function resize(){
+ const keep=document.createElement('canvas');keep.width=canvas.width;keep.height=canvas.height;keep.getContext('2d').drawImage(canvas,0,0)
+ D=Math.min(2,devicePixelRatio||1);W=innerWidth;H=innerHeight
+ for(const c of [canvas,fxc]){c.width=Math.round(W*D);c.height=Math.round(H*D)}
+ ctx.setTransform(1,0,0,1,0,0);ctx.drawImage(keep,0,0);ctx.setTransform(D,0,0,D,0,0);fx.setTransform(D,0,0,D,0,0)   // the drawing stays when the screen turns
+}
+function frame(now){
+ requestAnimationFrame(frame)
+ fx.clearRect(0,0,W,H)
+ bits=bits.filter(q=>now-q.born<q.life)
+ for(const q of bits){const a=(now-q.born)/1000,k=1-(now-q.born)/q.life;fx.globalAlpha=k;fx.fillStyle=q.color;fx.beginPath();fx.arc(q.x+q.vx*a,q.y+q.vy*a+200*a*a,q.r*(.5+.5*k),0,TAU);fx.fill()}
+}
+
+/* ---------- touches and keys ---------- */
+let lastRepeat=0,escAt=0
+addEventListener('keydown',e=>{
+ if(!playing)return
+ e.preventDefault();e.stopPropagation()
+ const now=performance.now()
+ if(e.key==='Escape'){if(!escAt)escAt=now;else if(now-escAt>=2000)return stop()}
+ if(e.repeat){if(now-lastRepeat<230)return;lastRepeat=now}   // a key held down (or sat on) does not fill the page at once
+ stamp(rand(W*.1,W*.9),rand(H*.14,H*.82))
+},true)
+addEventListener('keyup',e=>{if(e.key==='Escape')escAt=0;if(playing)e.preventDefault()},true)
+const fingers=new Map()
+canvas.addEventListener('pointerdown',e=>{
+ if(!playing)return
+ e.preventDefault();try{canvas.setPointerCapture(e.pointerId)}catch{}
+ fingers.set(e.pointerId,begin(e.clientX,e.clientY))
+})
+canvas.addEventListener('pointermove',e=>{
+ const f=fingers.get(e.pointerId);if(!playing||!f)return
+ for(const p of e.getCoalescedEvents&&e.getCoalescedEvents().length?e.getCoalescedEvents():[e])extend(f,p.clientX,p.clientY)   // every small step of a fast finger
+})
+for(const ev of ['pointerup','pointercancel'])canvas.addEventListener(ev,e=>{const f=fingers.get(e.pointerId);if(f){finish(f);fingers.delete(e.pointerId)}})
+for(const ev of ['contextmenu','dragstart','selectstart','gesturestart'])addEventListener(ev,e=>{if(playing)e.preventDefault()})
+addEventListener('wheel',e=>{if(playing&&e.ctrlKey)e.preventDefault()},{passive:false})
+const leaveAsk=e=>{e.preventDefault();e.returnValue=''}
+
+/* ---------- colours and the wipe button ---------- */
+$('colors').innerHTML=COLORS.map((c,i)=>`<button data-c="${c}" aria-label="${NAMES[i]}" style="background:${c==='rainbow'?'conic-gradient(#FF6B8B,#FFD84D,#7CF29A,#5EE6FF,#D491FF,#FF6B8B)':c}"></button>`).join('')
+function showColor(){for(const b of $('colors').children)b.setAttribute('aria-pressed',b.dataset.c===color)}
+$('colors').addEventListener('pointerdown',e=>{
+ const b=e.target.closest('button');if(!b)return
+ e.preventDefault();color=b.dataset.c;showColor();note(4+COLORS.indexOf(color),.7)
+})
+$('wipe').addEventListener('pointerdown',e=>{e.preventDefault();wipe()})
+for(const el of [$('wipe'),$('colors')])el.addEventListener('click',e=>e.preventDefault())
+
+/* ---------- start and stop ---------- */
+let wake=null
+async function keepAwake(){try{if(playing&&navigator.wakeLock)wake=await navigator.wakeLock.request('screen')}catch{}}
+// a line that draws itself once on an empty page, so the child sees what a finger does
+function demo(){
+ const t0=performance.now(),f=begin(W*.2,H*.5),step=now=>{
+  if(!playing||fingers.size)return finish(f)
+  const t=Math.min(1,(now-t0)/1100);extend(f,W*(.2+.6*t),H*(.5+Math.sin(t*TAU*1.5)*.12))
+  if(t<1)requestAnimationFrame(step);else finish(f)}
+ requestAnimationFrame(step)
+}
+function start(){
+ playing=true;document.body.classList.add('playing');$('menu').hidden=true;for(const id of ['lock','wipe','colors'])$(id).hidden=false;escAt=0;fingers.clear()
+ audio();addEventListener('beforeunload',leaveAsk)
+ if(wantFull&&canFull)document.documentElement.requestFullscreen({navigationUI:'hide'}).then(()=>navigator.keyboard&&navigator.keyboard.lock&&navigator.keyboard.lock()).catch(()=>{})
+ keepAwake();canvas.focus({preventScroll:true});showColor()
+ if(!dirty)setTimeout(()=>{if(playing&&!dirty)demo()},450)
+}
+function stop(){
+ playing=false;document.body.classList.remove('playing');$('menu').hidden=false;for(const id of ['lock','wipe','colors','hint'])$(id).hidden=true;$('lock').classList.remove('hold')
+ for(const f of fingers.values())finish(f);fingers.clear()
+ removeEventListener('beforeunload',leaveAsk)
+ if(navigator.keyboard&&navigator.keyboard.unlock)navigator.keyboard.unlock()
+ if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
+ if(wake){wake.release().catch(()=>{});wake=null}
+ $('start').focus({preventScroll:true})
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')keepAwake()})
+// the lock: two seconds of holding leaves; a short press only says how
+let holdTimer=0,hintTimer=0
+const lock=$('lock')
+lock.addEventListener('pointerdown',e=>{
+ e.preventDefault();try{lock.setPointerCapture(e.pointerId)}catch{}
+ lock.classList.add('hold');clearTimeout(holdTimer);holdTimer=setTimeout(stop,2000)
+})
+for(const ev of ['pointerup','pointercancel','pointerleave'])lock.addEventListener(ev,()=>{
+ if(!lock.classList.contains('hold'))return
+ lock.classList.remove('hold');clearTimeout(holdTimer)
+ if(playing){$('hint').hidden=false;clearTimeout(hintTimer);hintTimer=setTimeout(()=>$('hint').hidden=true,2200)}
+})
+lock.addEventListener('click',e=>e.preventDefault())
+
+/* ---------- the menu ---------- */
+function labels(){
+ for(const b of $('brushes').children)b.setAttribute('aria-pressed',b.dataset.brush===brush)
+ $('sound').textContent='الصوت: '+(muted?'مغلق':'يعمل')
+ $('full').textContent='ملء الشاشة: '+(wantFull?'نعم':'لا');$('full').hidden=!canFull
+}
+$('brushes').onclick=e=>{const b=e.target.closest('button');if(!b)return;brush=b.dataset.brush;store.set('brush',brush);labels()}
+$('sound').onclick=()=>{muted=!muted;store.set('muted',muted);labels();if(!muted)note(7)}
+$('full').onclick=()=>{wantFull=!wantFull;store.set('full',wantFull);labels()}
+$('start').onclick=start
+addEventListener('resize',resize)
+resize();labels();requestAnimationFrame(frame)
+</script>
+</body></html>
